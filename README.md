@@ -1,0 +1,33 @@
+# opencode2-redact
+
+One-way secret masking for OpenCode 2. Your terminal and local session history keep the original user messages and tool output. The model-facing copy substitutes `[REDACTED]`. A session-scoped TUI notice reports the number of occurrences each scan replaced. History replay can report the same occurrence on subsequent requests. The plugin keeps no secret dictionary or reversal table.
+
+## Install
+
+Place this repository in a permanent directory. Add its **absolute directory path** to the existing `plugins` array in `~/.config/opencode/opencode.json`. In a container, use a path visible from inside the container.
+
+```json
+{
+  "plugins": ["/absolute/path/to/opencode2-redact"]
+}
+```
+
+Restart OpenCode and its background service after installation. The package uses native JavaScript and has no npm dependencies or build step. Use the TUI to see notices. For a quick check, send `API_KEY=dummy-for-testing` in a fresh chat. The local prompt retains the value and the notice reports a match.
+
+## Coverage
+
+- The content scanner handles literal credential assignments, JSON credentials, Basic/Bearer credentials, common vendor tokens, JWTs, private keys, certificates, certificate signing requests, SSH public keys, and PGP armored keys. It also uses an entropy heuristic for unlabeled generated strings. Some IDs and hashes in free text will match.
+- Database URLs retain username, host and path when the password is masked. Literal variable references such as `${MY_KEY}` are preserved. For truncated armored blocks the scanner resumes at the first ordinary line. It recognizes numbered lines produced by OpenCode's read tool.
+- Server hooks scan primary context, title, compaction, and transient session generation. The native HTTP and WebSocket send hooks scan the assembled request again, including content rebuilt after compaction. HTTP headers and protocol IDs are preserved. Scanning failures throw a generic error before dispatch.
+- The wire scanner targets plain JSON OpenAI-compatible Chat, Responses, and Anthropic Messages request shapes. Unknown request envelopes and compressed HTTP bodies stop the request. Runtime coverage was verified on native OpenAI-compatible HTTP with OpenCode 2.4.2. WebSocket frame transformation is covered by unit tests. Images, binary attachments, provider-specific opaque content, separate services invoked by tools, and transports bypassing OpenCode's native hooks are outside the tested boundary.
+- Structured `edit`, `write`, and `apply_patch` calls that insert the literal marker are rejected. This conservative check also rejects intentional additions of that literal. Narrow edits elsewhere in the file work. Arbitrary shell commands and third-party file-writing tools are outside this guard.
+- Original values remain in the local database and ordinary session exports. Pattern matching can miss unfamiliar credentials, particularly short unlabeled strings.
+
+## Verify
+
+```sh
+npm test
+OPENCODE=/absolute/path/to/opencode python3 test/opencode-smoke.py
+```
+
+The integration test uses temporary directories and a loopback mock model. It checks the actual request bodies for the chat, title and tool continuations, the provider authentication header, a session export, and a rejected write to a real fixture.
