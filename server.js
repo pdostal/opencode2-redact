@@ -1,0 +1,57 @@
+import { cleanBody, cleanSession } from "./payload.js";
+import { notices } from "./rpc.js";
+import { marker } from "./redact.js";
+
+const failure = () => new Error("Secret redaction failed; model request stopped.");
+export function guardEdit({tool, input}) {
+  if (!input) return;
+  let added;
+  if (tool === "edit") added = input.newString;
+  if (tool === "write") added = input.content;
+  if (tool === "apply_patch" || tool === "patch") {
+    const patch = typeof input === "string" ? input : input.patchText ?? input.patch ?? input.input;
+    if (typeof patch !== "string") throw new Error("Cannot inspect patch. Retry with a narrower edit.");
+    added = patch.split("\n").filter(line => line.startsWith("+")).join("\n");
+  }
+  if (typeof added === "string" && added.includes(marker))
+    throw new Error("Write would insert [REDACTED]. Retry with a narrower edit that preserves the original value.");
+}
+
+export default {
+  id: "opencode2-redact",
+  async setup(ctx) {
+    const rpc = await ctx.rpc.register(notices, {});
+    async function announce(event, count, stage) {
+      if (count) await rpc.events.emit("masked", {sessionID:event.sessionID, count, stage});
+    }
+    for (const kind of ["context","title","generate","compaction"]) {
+      await ctx.session.hook(kind, async event => {
+        try { await announce(event, cleanSession(event), kind); }
+        catch { throw failure(); }
+      });
+    }
+    await ctx.session.hook("http.request", async event => {
+      try {
+        const req = event.request;
+        if (!req.body && ["GET","HEAD"].includes(req.method)) return;
+        if (!/application\/(?:[\w.+-]+\+)?json\b/i.test(req.headers.get("content-type") ?? "") ||
+            !["","identity"].includes(req.headers.get("content-encoding") ?? "")) throw failure();
+        const clean = cleanBody(await req.clone().text());
+        if (clean.count) {
+          const headers = new Headers(req.headers);
+          headers.delete("content-length");
+          event.request = new Request(req, {body:clean.raw, headers});
+          await announce(event, clean.count, "outgoing request");
+        }
+      } catch { throw failure(); }
+    });
+    await ctx.session.hook("experimental.ws.send", async event => {
+      try {
+        const clean = cleanBody(event.frame);
+        event.frame = clean.raw;
+        await announce(event, clean.count, "outgoing frame");
+      } catch { throw failure(); }
+    });
+    await ctx.tool.hook("execute.before", guardEdit);
+  }
+};

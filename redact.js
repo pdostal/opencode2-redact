@@ -1,0 +1,63 @@
+export const marker = "[REDACTED]";
+const reference = /^(?:\$[A-Za-z_]\w*|\$\{[A-Za-z_]\w*\})$/;
+const field = /^(?:.*[_-])?(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|authorization)$/i;
+export const sensitiveField = key => field.test(key.replace(/([a-z])([A-Z])/g, "$1_$2"));
+const begin = /-----BEGIN ([A-Z0-9 ]*(?:KEY(?: BLOCK)?|CERTIFICATE(?: REQUEST)?|PARAMETERS|PKCS7|CMS))-----/;
+const armorLine = /^(?:[A-Za-z0-9+/]+=*|=[A-Za-z0-9+/]{4}|(?:Version|Comment|Proc-Type|DEK-Info):.*|)$/;
+const known = /\b(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[\w]{15,}|sk-(?:[\w-]{12,})|glpat-[\w-]{10,}|xox[baprs]-[\w-]+|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)/g;
+
+function generated(token) {
+  if (token.length < 24 || !/[\dA-Z+/=_-]/.test(token)) return false;
+  const frequencies = new Map();
+  for (const c of token) frequencies.set(c, (frequencies.get(c) ?? 0) + 1);
+  let entropy = 0;
+  for (const count of frequencies.values()) {
+    const p = count / token.length;
+    entropy -= p * Math.log2(p);
+  }
+  return entropy >= (/^[\da-f]{32,}$/i.test(token) ? 3.4 : 4);
+}
+
+export function scanner() {
+  let count = 0;
+  function mask(value) {
+    if (!value || value === marker || reference.test(value)) return value;
+    count++;
+    return marker;
+  }
+  function text(input) {
+    // Consume complete armor, including numbered lines from OpenCode's read tool.
+    const lines = input.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const match = begin.exec(lines[i]);
+      if (!match) continue;
+      const end = "-----END " + match[1] + "-----";
+      let j = i;
+      while (!lines[j].includes(end) && j + 1 < lines.length) {
+        const next = lines[j+1].replace(/^\s*\d+[:|]\s?/, "").trim();
+        if (!next.includes(end) && !armorLine.test(next)) break;
+        j++;
+      }
+      const last = lines[j].indexOf(end);
+      const suffix = last >= 0 ? lines[j].slice(last + end.length) : "";
+      lines.splice(i, j-i+1, lines[i].slice(0,match.index) + mask(match[0]) + suffix);
+    }
+    return lines.join("\n")
+      .replace(/(\b[a-z][a-z\d+.-]*:\/\/[^\s:/@]+:)([^\s/@]+)(@)/gi,
+        (_, prefix, password, at) => prefix + mask(password) + at)
+      .replace(/(\b(?:Bearer|Basic)\s+)([^\s,"';]+)/gi, (_, prefix, v) => prefix + mask(v))
+      .replace(/(?<![\w.-])(["']?)((?:[\w.-]{0,128}?)(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|secret[_-]?key|authorization))\1([ \t]*[:=][ \t]*)(?:"((?:\\.|[^"\\])*)"|'([^']*)'|(\$\{\w+\}|\[REDACTED\]|[^\s,;'"{}]+))/gi,
+        (all, quote, key, sep, double, single, bare) => {
+          if (!sensitiveField(key)) return all;
+          const delim = double !== undefined ? '"' : single !== undefined ? "'" : "";
+          const value = double ?? single ?? bare;
+          if (/^(?:Basic|Bearer)$/i.test(value)) return all;
+          return quote + key + quote + sep + delim + mask(value) + delim;
+        })
+      .replace(/\b((?:ssh-|ecdsa-|sk-ssh-|sk-ecdsa-)[\w@.-]+[ \t]+)([A-Za-z0-9+/]{12,}={0,2})(?:[ \t]+[^\r\n]*)?/g, all => mask(all))
+      .replace(known, mask)
+      .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+/-]{24,}={0,2}/g, token =>
+        !reference.test(token) && generated(token) ? mask(token) : token);
+  }
+  return { text, mask, get count() { return count; } };
+}
