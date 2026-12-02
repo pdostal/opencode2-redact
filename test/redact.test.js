@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {deflateSync,gunzipSync,gzipSync,inflateSync} from "node:zlib";
 import {scanner,marker} from "../redact.js";
 import {cleanBody} from "../payload.js";
 import {guardEdit} from "../server.js";
@@ -57,13 +58,35 @@ test("wire hook masks residual secrets, leaves provider credentials intact",asyn
   assert.equal((await event.request.json()).messages[0].content,"client_secret=[REDACTED]");
   assert.equal(h.events[0].count,1);
 });
-test("invalid or compressed HTTP requests stop without leaking error context",async()=>{
+test("invalid or unsupported-encoding HTTP requests stop without leaking error context",async()=>{
   const h=harness(); await h.ready;
   for(const encoding of ["identity","zstd"]){
     const request=new Request("http://localhost",{method:"POST",headers:{
       "content-type":"application/json","content-encoding":encoding},body:'{"secret":"do-not-log"'});
     await assert.rejects(h.hooks["http.request"]({request}),{message:"Secret redaction failed; model request stopped."});
   }
+});
+test("gzip and deflate requests are decoded and re-encoded around scanning",async()=>{
+  const h=harness(); await h.ready;
+  for(const [encoding,pack,unpack] of [["gzip",gzipSync,gunzipSync],["deflate",deflateSync,inflateSync]]){
+    const request=new Request("http://localhost",{method:"POST",headers:{
+      "content-type":"application/json","content-encoding":encoding
+    },body:pack(JSON.stringify({messages:[{role:"user",content:"API_KEY=tiny"}]}))});
+    const event={request,sessionID:"one"};
+    await h.hooks["http.request"](event);
+    assert.equal(event.request.headers.get("content-encoding"),encoding);
+    const body=JSON.parse(unpack(Buffer.from(await event.request.arrayBuffer())).toString());
+    assert.equal(body.messages[0].content,"API_KEY=[REDACTED]");
+  }
+});
+test("compressed requests without secrets pass through untouched",async()=>{
+  const h=harness(); await h.ready;
+  const request=new Request("http://localhost",{method:"POST",headers:{
+    "content-type":"application/json","content-encoding":"gzip"
+  },body:gzipSync(JSON.stringify({messages:[{role:"user",content:"hello"}]}))});
+  const event={request,sessionID:"one"};
+  await h.hooks["http.request"](event);
+  assert.equal(event.request,request);
 });
 test("WebSocket response.create content and unknown frames",async()=>{
   const h=harness(); await h.ready;

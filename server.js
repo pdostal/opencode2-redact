@@ -1,3 +1,4 @@
+import { decode, encode, supportedEncoding } from "./codec.js";
 import { cleanBody, cleanSession } from "./payload.js";
 import { notices } from "./rpc.js";
 import { marker } from "./redact.js";
@@ -34,13 +35,15 @@ export default {
       try {
         const req = event.request;
         if (!req.body && ["GET","HEAD"].includes(req.method)) return;
+        const encoding = req.headers.get("content-encoding") ?? "identity";
         if (!/application\/(?:[\w.+-]+\+)?json\b/i.test(req.headers.get("content-type") ?? "") ||
-            !["","identity"].includes(req.headers.get("content-encoding") ?? "")) throw failure();
-        const clean = cleanBody(await req.clone().text());
+            !supportedEncoding(encoding)) throw failure();
+        const text = decode(Buffer.from(await req.clone().arrayBuffer()), encoding).toString("utf8");
+        const clean = cleanBody(text);
         if (clean.count) {
           const headers = new Headers(req.headers);
           headers.delete("content-length");
-          event.request = new Request(req, {body:clean.raw, headers});
+          event.request = new Request(req, {body:encode(clean.raw, encoding), headers});
           await announce(event, clean.count, "outgoing request");
         }
       } catch { throw failure(); }
