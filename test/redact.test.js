@@ -17,7 +17,11 @@ const cases = [
  ["-----BEGIN CERTIFICATE REQUEST-----\nYWJjZA==\n-----END CERTIFICATE REQUEST-----",marker],
  ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA comment",marker],
  ["0fddbc738b14e6784945cae03b3d01ab",marker],
- ["API_KEY=[REDACTED]","API_KEY=[REDACTED]"]
+ ["API_KEY=[REDACTED]","API_KEY=[REDACTED]"],
+ ["/home/coder/external/ai-container/README.md", "/home/coder/external/ai-container/README.md"],
+ ["### Basic " + "usage", "### Basic " + "usage"],
+ ["/home/coder/external/ai-container/tests/hiddentest.py", "/home/coder/external/ai-container/tests/hiddentest.py"],
+ ["Authorization: Basic " + "dXNlcjpwYXNz", "Authorization: Basic " + marker],
 ];
 for (const [source,expected] of cases) test(source.slice(0,35),()=>assert.equal(scanner().text(source),expected));
 test("split text, tool arguments, and protocol identifiers",()=>{

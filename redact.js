@@ -45,7 +45,9 @@ export function scanner() {
     return lines.join("\n")
       .replace(/(\b[a-z][a-z\d+.-]*:\/\/[^\s:/@]+:)([^\s/@]+)(@)/gi,
         (_, prefix, password, at) => prefix + mask(password) + at)
-      .replace(/(\b(?:Bearer|Basic)\s+)([^\s,"';]+)/gi, (_, prefix, v) => prefix + mask(v))
+      .replace(/(\bBearer\s+)([^\s,"';]+)/gi, (_, prefix, v) => prefix + mask(v))
+      .replace(/(\b(?:Proxy-)?Authorization[ \t]*:[ \t]*Basic[ \t]+)([^\s,"';]+)/gi,
+        (_, prefix, v) => prefix + mask(v))
       .replace(/(?<![\w.-])(["']?)((?:[\w.-]{0,128}?)(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|secret[_-]?key|authorization))\1([ \t]*[:=][ \t]*)(?:"((?:\\.|[^"\\])*)"|'([^']*)'|(\$\{\w+\}|\[REDACTED\]|[^\s,;'"{}]+))/gi,
         (all, quote, key, sep, double, single, bare) => {
           if (!sensitiveField(key)) return all;
@@ -56,8 +58,8 @@ export function scanner() {
         })
       .replace(/\b((?:ssh-|ecdsa-|sk-ssh-|sk-ecdsa-)[\w@.-]+[ \t]+)([A-Za-z0-9+/]{12,}={0,2})(?:[ \t]+[^\r\n]*)?/g, all => mask(all))
       .replace(known, mask)
-      .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+/-]{24,}={0,2}/g, token =>
-        !reference.test(token) && generated(token) ? mask(token) : token);
+      // Slash splits tokens; paths and URLs are not secrets.
+      .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+-]{24,}={0,2}/g, token => !reference.test(token) && generated(token) ? mask(token) : token);
   }
   return { text, mask, get count() { return count; } };
 }
