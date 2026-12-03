@@ -31,13 +31,13 @@ function image(input) {
 }
 
 export function scanner() {
-  let count = 0;
-  function mask(value) {
+  const counts = {};
+  function mask(value, source = "model") {
     if (!value || value === marker || reference.test(value)) return value;
-    count++;
+    counts[source] = (counts[source] ?? 0) + 1;
     return marker;
   }
-  function text(input) {
+  function text(input, source = "model") {
     if (image(input)) return input;
     const kept = [];
     input = input
@@ -57,27 +57,27 @@ export function scanner() {
       }
       const last = lines[j].indexOf(end);
       const suffix = last >= 0 ? lines[j].slice(last + end.length) : "";
-      lines.splice(i, j-i+1, lines[i].slice(0,match.index) + mask(match[0]) + suffix);
+      lines.splice(i, j-i+1, lines[i].slice(0,match.index) + mask(match[0], source) + suffix);
     }
     const clean = lines.join("\n")
       .replace(/(\b[a-z][a-z\d+.-]*:\/\/[^\s:/@]+:)([^\s/@]+)(@)/gi,
-        (_, prefix, password, at) => prefix + mask(password) + at)
-      .replace(/(\bBearer\s+)([^\s,"';]+)/gi, (_, prefix, v) => prefix + mask(v))
+        (_, prefix, password, at) => prefix + mask(password, source) + at)
+      .replace(/(\bBearer\s+)([^\s,"';]+)/gi, (_, prefix, v) => prefix + mask(v, source))
       .replace(/(\b(?:Proxy-)?Authorization[ \t]*:[ \t]*Basic[ \t]+)([^\s,"';]+)/gi,
-        (_, prefix, v) => prefix + mask(v))
+        (_, prefix, v) => prefix + mask(v, source))
       .replace(/(?<![\w.-])(["']?)((?:[\w.-]{0,128}?)(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|secret[_-]?key|authorization))\1([ \t]*[:=][ \t]*)(?:"((?:\\.|[^"\\])*)"|'([^']*)'|(\$\{\w+\}|\[REDACTED\]|[^\s,;'"{}]+))/gi,
         (all, quote, key, sep, double, single, bare) => {
           if (!sensitiveField(key)) return all;
           const delim = double !== undefined ? '"' : single !== undefined ? "'" : "";
           const value = double ?? single ?? bare;
           if (/^(?:Basic|Bearer)$/i.test(value)) return all;
-          return quote + key + quote + sep + delim + mask(value) + delim;
+          return quote + key + quote + sep + delim + mask(value, source) + delim;
         })
-      .replace(/\b((?:ssh-|ecdsa-|sk-ssh-|sk-ecdsa-)[\w@.-]+[ \t]+)([A-Za-z0-9+/]{12,}={0,2})(?:[ \t]+[^\r\n]*)?/g, all => mask(all))
-      .replace(known, mask)
+      .replace(/\b((?:ssh-|ecdsa-|sk-ssh-|sk-ecdsa-)[\w@.-]+[ \t]+)([A-Za-z0-9+/]{12,}={0,2})(?:[ \t]+[^\r\n]*)?/g, all => mask(all, source))
+      .replace(known, token => mask(token, source))
       // Slash splits tokens; paths and URLs are not secrets.
-      .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+-]{24,}={0,2}/g, token => !reference.test(token) && generated(token) ? mask(token) : token);
+      .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+-]{24,}={0,2}/g, token => !reference.test(token) && generated(token) ? mask(token, source) : token);
     return kept.length ? clean.replace(/\x00(\d+)\x00/g, (_, i) => kept[+i]) : clean;
   }
-  return { text, mask, get count() { return count; } };
+  return { text, mask, get count() { return Object.values(counts).reduce((a, b) => a + b, 0); }, get counts() { return counts; } };
 }

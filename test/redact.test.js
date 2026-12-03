@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {deflateSync,gunzipSync,gzipSync,inflateSync} from "node:zlib";
 import {scanner,marker} from "../redact.js";
-import {cleanBody} from "../payload.js";
+import {cleanBody,cleanSession} from "../payload.js";
 import {guardEdit} from "../server.js";
 const cases = [
  ["API_KEY=hunter2","API_KEY="+marker],
@@ -106,6 +106,45 @@ test("WebSocket response.create content and unknown frames",async()=>{
   await h.hooks["experimental.ws.send"](event);
   assert.equal(JSON.parse(event.frame).input,"API_KEY=[REDACTED]");
   await assert.rejects(h.hooks["experimental.ws.send"]({frame:'{}'}),/request stopped/);
+});
+test("notifications carry external sources one toast each",async()=>{
+ const h=harness(); await h.ready;
+ const secret="api_"+"key=s3cr3t";
+ const body=JSON.stringify({messages:[
+  {role:"user",content:secret},
+  {role:"assistant",content:"ok",reasoning_content:secret,
+   tool_calls:[{id:"c1",function:{name:"shell",arguments:JSON.stringify({command:secret})}}]},
+  {role:"tool",tool_call_id:"c1",content:secret},
+ ]});
+ const request=new Request("http://localhost/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json"},body});
+ const event={request,sessionID:"one"};
+ await h.hooks["http.request"](event);
+ assert.deepEqual(h.events.map(e=>e.source).sort(),["tool-input:shell","tool:shell","user"]);
+ assert.ok(h.events.every(e=>e.count===1 && e.stage==="outgoing request"));
+ assert.ok(!(await event.request.text()).includes("s3cr3t"));
+});
+test("reasoning is masked without a toast",async()=>{
+ const h=harness(); await h.ready;
+ const secret="api_"+"key=s3cr3t";
+ const request=new Request("http://localhost",{method:"POST",headers:{"content-type":"application/json"},
+   body:JSON.stringify({messages:[{role:"assistant",content:"",reasoning_content:secret}]})});
+ const event={request,sessionID:"one"};
+ await h.hooks["http.request"](event);
+ assert.equal((await event.request.json()).messages[0].reasoning_content,"api_"+"key="+marker);
+ assert.equal(h.events.length,0);
+});
+test("session hooks notify external sources only",async()=>{
+ const h=harness(); await h.ready;
+ const secret="api_"+"key=s3cr3t";
+ const event={sessionID:"one",messages:[{role:"user",content:secret},{role:"assistant",content:"",reasoning_content:secret}]};
+ await h.hooks["context"](event);
+ assert.deepEqual(h.events.map(e=>e.source),["user"]);
+});
+test("OpenCode tool parts split input and output sources",()=>{
+ const secret="api_"+"key=s3cr3t";
+ const event={messages:[{role:"assistant",parts:[{type:"tool",name:"shell",
+   state:{input:{command:secret},content:[{type:"text",text:secret}]}}]}]};
+ assert.deepEqual(cleanSession(event).counts,{"tool-input:shell":1,"tool:shell":1});
 });
 test("session notice is scoped and carries only a count",()=>{
   let callback,toast;

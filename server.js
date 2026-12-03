@@ -22,12 +22,15 @@ export default {
   id: "opencode2-redact",
   async setup(ctx) {
     const rpc = await ctx.rpc.register(notices, {});
-    async function announce(event, count, stage) {
-      if (count) await rpc.events.emit("masked", {sessionID:event.sessionID, count, stage});
+    async function announce(event, counts, stage) {
+      for (const [source, count] of Object.entries(counts ?? {})) {
+        if (count && source !== "model" && source !== "config")
+          await rpc.events.emit("masked", {sessionID:event.sessionID, source, count, stage});
+      }
     }
     for (const kind of ["context","title","generate","compaction"]) {
       await ctx.session.hook(kind, async event => {
-        try { await announce(event, cleanSession(event), kind); }
+        try { await announce(event, cleanSession(event).counts, kind); }
         catch { throw failure(); }
       });
     }
@@ -44,7 +47,7 @@ export default {
           const headers = new Headers(req.headers);
           headers.delete("content-length");
           event.request = new Request(req, {body:encode(clean.raw, encoding), headers});
-          await announce(event, clean.count, "outgoing request");
+          await announce(event, clean.counts, "outgoing request");
         }
       } catch { throw failure(); }
     });
@@ -52,7 +55,7 @@ export default {
       try {
         const clean = cleanBody(event.frame);
         event.frame = clean.raw;
-        await announce(event, clean.count, "outgoing frame");
+        await announce(event, clean.counts, "outgoing frame");
       } catch { throw failure(); }
     });
     await ctx.tool.hook("execute.before", guardEdit);
