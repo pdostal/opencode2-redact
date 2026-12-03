@@ -18,6 +18,18 @@ function generated(token) {
   return entropy >= (/^[\da-f]{32,}$/i.test(token) ? 3.4 : 4);
 }
 
+const base64 = /^[A-Za-z0-9+/=\r\n]+$/;
+// Skip image/binary blobs: decoded magic bytes, not entropy.
+function binary(b) {
+  const head = b.subarray(0, 4).toString("latin1");
+  return (b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0xff && b[1] === 0xd8) ||
+    head === "GIF8" || head === "%PDF" || (b[0] === 0x50 && b[1] === 0x4b) ||
+    (head === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP");
+}
+function image(input) {
+  return input.length >= 64 && base64.test(input) && binary(Buffer.from(input.slice(0, 44), "base64"));
+}
+
 export function scanner() {
   let count = 0;
   function mask(value) {
@@ -26,6 +38,11 @@ export function scanner() {
     return marker;
   }
   function text(input) {
+    if (image(input)) return input;
+    const kept = [];
+    input = input
+      .replace(/data:[\w.+-]+\/[\w.+-]+;base64,[A-Za-z0-9+/=\r\n]+/gi, m => `\x00${kept.push(m) - 1}\x00`)
+      .replace(/[A-Za-z0-9+/=]{64,}/g, token => binary(Buffer.from(token.slice(0, 44), "base64")) ? `\x00${kept.push(token) - 1}\x00` : token);
     // Consume complete armor, including numbered lines from OpenCode's read tool.
     const lines = input.split("\n");
     for (let i = 0; i < lines.length; i++) {
@@ -42,7 +59,7 @@ export function scanner() {
       const suffix = last >= 0 ? lines[j].slice(last + end.length) : "";
       lines.splice(i, j-i+1, lines[i].slice(0,match.index) + mask(match[0]) + suffix);
     }
-    return lines.join("\n")
+    const clean = lines.join("\n")
       .replace(/(\b[a-z][a-z\d+.-]*:\/\/[^\s:/@]+:)([^\s/@]+)(@)/gi,
         (_, prefix, password, at) => prefix + mask(password) + at)
       .replace(/(\bBearer\s+)([^\s,"';]+)/gi, (_, prefix, v) => prefix + mask(v))
@@ -60,6 +77,7 @@ export function scanner() {
       .replace(known, mask)
       // Slash splits tokens; paths and URLs are not secrets.
       .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+-]{24,}={0,2}/g, token => !reference.test(token) && generated(token) ? mask(token) : token);
+    return kept.length ? clean.replace(/\x00(\d+)\x00/g, (_, i) => kept[+i]) : clean;
   }
   return { text, mask, get count() { return count; } };
 }

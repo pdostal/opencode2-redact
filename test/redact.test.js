@@ -24,6 +24,14 @@ const cases = [
  ["Authorization: Basic " + "dXNlcjpwYXNz", "Authorization: Basic " + marker],
 ];
 for (const [source,expected] of cases) test(source.slice(0,35),()=>assert.equal(scanner().text(source),expected));
+test("base64 images survive",()=>{
+ const b64=Buffer.from([0x89,0x50,0x4e,0x47, ...Array.from({length:300},(_,i)=>(i*37)%256)]).toString("base64");
+ const url="data:image/png;base64,"+b64;
+ assert.equal(scanner().text(b64),b64);
+ assert.equal(scanner().text("![shot]("+url+")"),"![shot]("+url+")");
+ const {raw}=cleanBody(JSON.stringify({messages:[{role:"tool",content:{output:{data:b64}}}]}));
+ assert.ok(raw.includes(b64));
+});
 test("split text, tool arguments, and protocol identifiers",()=>{
  const id="call_3rK8z7JoP9hXS42gzYbQ0T78";
  const {raw}=cleanBody(JSON.stringify({messages:[{role:"user",content:[{type:"text",text:"API_"},{type:"text",text:"KEY=hunter2"}]},
