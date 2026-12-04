@@ -7,7 +7,7 @@ const armorLine = /^(?:[A-Za-z0-9+/]+=*|=[A-Za-z0-9+/]{4}|(?:Version|Comment|Pro
 const known = /\b(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[\w]{15,}|sk-(?:[\w-]{12,})|glpat-[\w-]{10,}|xox[baprs]-[\w-]+|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)/g;
 
 function generated(token) {
-  if (token.length < 24 || !/[\dA-Z+/=_-]/.test(token)) return false;
+  if (token.length < 24 || !/[\d+/=_-]/.test(token)) return false;
   const frequencies = new Map();
   for (const c of token) frequencies.set(c, (frequencies.get(c) ?? 0) + 1);
   let entropy = 0;
@@ -65,7 +65,7 @@ export function scanner() {
       .replace(/(\bBearer\s+)([^\s,"';]+)/gi, (_, prefix, v) => prefix + mask(v, source))
       .replace(/(\b(?:Proxy-)?Authorization[ \t]*:[ \t]*Basic[ \t]+)([^\s,"';]+)/gi,
         (_, prefix, v) => prefix + mask(v, source))
-      .replace(/(?<![\w.-])(["']?)((?:[\w.-]{0,128}?)(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|secret[_-]?key|authorization))\1([ \t]*[:=][ \t]*)(?:"((?:\\.|[^"\\])*)"|'([^']*)'|(\$\{\w+\}|\[REDACTED\]|[^\s,;'"{}]+))/gi,
+      .replace(/(?<![\w.-])(["']?)((?:[\w.-]{0,128}?)(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|secret[_-]?key|authorization))\1([ \t]*[:=][ \t]*)(?![=>])(?:"((?:\\.|[^"\\])*)"|'([^']*)'|(\$\{\w+\}|\[REDACTED\]|[^\s,;'"{}]+))/gi,
         (all, quote, key, sep, double, single, bare) => {
           if (!sensitiveField(key)) return all;
           const delim = double !== undefined ? '"' : single !== undefined ? "'" : "";

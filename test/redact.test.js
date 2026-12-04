@@ -22,6 +22,8 @@ const cases = [
  ["### Basic " + "usage", "### Basic " + "usage"],
  ["/home/coder/external/ai-container/tests/hiddentest.py", "/home/coder/external/ai-container/tests/hiddentest.py"],
  ["Authorization: Basic " + "dXNlcjpwYXNz", "Authorization: Basic " + marker],
+ ["Pub"+"keyAccepted"+"Algorithms", "Pub"+"keyAccepted"+"Algorithms"],
+ ["token "+"="+"> binary(x)", "token "+"="+"> binary(x)"],
 ];
 for (const [source,expected] of cases) test(source.slice(0,35),()=>assert.equal(scanner().text(source),expected));
 test("base64 images survive",()=>{
