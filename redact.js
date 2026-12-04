@@ -1,4 +1,5 @@
 export const marker = "[REDACTED]";
+import { audit, auditOn } from "./audit.js";
 const reference = /^(?:\$[A-Za-z_]\w*|\$\{[A-Za-z_]\w*\})$/;
 const field = /^(?:.*[_-])?(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|authorization)$/i;
 export const sensitiveField = key => field.test(key.replace(/([a-z])([A-Z])/g, "$1_$2"));
@@ -30,7 +31,8 @@ function image(input) {
   return input.length >= 64 && base64.test(input) && binary(Buffer.from(input.slice(0, 44), "base64"));
 }
 
-export function scanner() {
+export function scanner(options = {}) {
+  const { stage = "", sessionID = "" } = options;
   const counts = {};
   function mask(value, source = "model") {
     if (!value || value === marker || reference.test(value)) return value;
@@ -39,6 +41,7 @@ export function scanner() {
   }
   function text(input, source = "model") {
     if (image(input)) return input;
+    const original = input;
     const kept = [];
     input = input
       .replace(/data:[\w.+-]+\/[\w.+-]+;base64,[A-Za-z0-9+/=\r\n]+/gi, m => `\x00${kept.push(m) - 1}\x00`)
@@ -77,7 +80,13 @@ export function scanner() {
       .replace(known, token => mask(token, source))
       // Slash splits tokens; paths and URLs are not secrets.
       .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+-]{24,}={0,2}/g, token => !reference.test(token) && generated(token) ? mask(token, source) : token);
-    return kept.length ? clean.replace(/\x00(\d+)\x00/g, (_, i) => kept[+i]) : clean;
+    const result = kept.length ? clean.replace(/\x00(\d+)\x00/g, (_, i) => kept[+i]) : clean;
+    if (auditOn()) {
+      const before = original.split("\n"), after = result.split("\n");
+      for (let i = 0; i < Math.min(before.length, after.length); i++)
+        if (before[i] !== after[i]) audit({stage, sessionID, source, line: i + 1, text: before[i]});
+    }
+    return result;
   }
   return { text, mask, get count() { return Object.values(counts).reduce((a, b) => a + b, 0); }, get counts() { return counts; } };
 }

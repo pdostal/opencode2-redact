@@ -30,7 +30,7 @@ export default {
     }
     for (const kind of ["context","title","generate","compaction"]) {
       await ctx.session.hook(kind, async event => {
-        try { await announce(event, cleanSession(event).counts, kind); }
+        try { await announce(event, cleanSession(event, {stage: kind, sessionID: event.sessionID}).counts, kind); }
         catch { throw failure(); }
       });
     }
@@ -42,7 +42,7 @@ export default {
         if (!/application\/(?:[\w.+-]+\+)?json\b/i.test(req.headers.get("content-type") ?? "") ||
             !supportedEncoding(encoding)) throw failure();
         const text = decode(Buffer.from(await req.clone().arrayBuffer()), encoding).toString("utf8");
-        const clean = cleanBody(text);
+        const clean = cleanBody(text, {stage: "outgoing request", sessionID: event.sessionID});
         if (clean.count) {
           const headers = new Headers(req.headers);
           headers.delete("content-length");
@@ -53,7 +53,7 @@ export default {
     });
     await ctx.session.hook("experimental.ws.send", async event => {
       try {
-        const clean = cleanBody(event.frame);
+        const clean = cleanBody(event.frame, {stage: "outgoing frame", sessionID: event.sessionID});
         event.frame = clean.raw;
         await announce(event, clean.counts, "outgoing frame");
       } catch { throw failure(); }

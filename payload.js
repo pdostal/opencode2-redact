@@ -119,18 +119,18 @@ function envelope(value, scan, source = "model", names = new Map()) {
 
 // The wire boundary supports native OpenAI Chat, Responses (including compact),
 // and Anthropic Messages. Reject unfamiliar top-level formats.
-export function cleanBody(raw) {
+export function cleanBody(raw, options = {}) {
   const body = JSON.parse(raw);
   const request = body?.type === "response.create" && body.response ? body.response : body;
   if (!request || !(Array.isArray(request.messages) || Array.isArray(request.input) || typeof request.input === "string"))
     throw new Error("Unsupported model request format");
-  const scan = scanner();
+  const scan = scanner(options);
   const clean = envelope(body, scan, "model", callNames(request));
   return { raw: scan.count ? JSON.stringify(clean) : raw, count: scan.count, counts: scan.counts };
 }
 
-export function cleanSession(event) {
-  const scan = scanner();
+export function cleanSession(event, options = {}) {
+  const scan = scanner(options);
   for (const field of ["system","messages","tools"]) {
     if (!event[field]) continue;
     const source = field === "system" ? "prompt" : field === "tools" ? "config" : "model";

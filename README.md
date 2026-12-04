@@ -1,6 +1,6 @@
 # opencode2-redact
 
-One-way secret masking for OpenCode 2. Your terminal and local session history keep the original user messages and tool output. The model-facing copy substitutes `[REDACTED]`. A session-scoped TUI notice reports the number of occurrences each scan replaced. History replay can report the same occurrence on subsequent requests. The plugin keeps no secret dictionary or reversal table. TUI notices are emitted per source and only for external input: prompts, tool results, and tool arguments. Model text and reasoning are masked silently.
+One-way secret masking for OpenCode 2. Your terminal and local session history keep the original user messages and tool output. The model-facing copy substitutes `[REDACTED]`. A session-scoped TUI notice reports the number of occurrences each scan replaced. History replay can report the same occurrence on subsequent requests. The plugin keeps no secret dictionary or reversal table. TUI notices are emitted per source and only for external input: prompts, tool results, and tool arguments. Model text and reasoning are masked silently. Set `OPENCODE_REDACT_LOG` to a file path, or `1` for the default state directory, to append original redacted lines as JSONL with mode `0600`. It is off by default and the file contains secrets.
 
 ## Install
 
