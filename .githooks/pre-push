@@ -1,0 +1,12 @@
+#!/bin/sh
+# Block pushes that carry secrets in commits not yet on the remote.
+command -v gitleaks >/dev/null 2>&1 || exit 0
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [ "$local_sha" = "0000000000000000000000000000000000000000" ] && continue
+  if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
+    range="$local_sha --not --remotes"
+  else
+    range="$remote_sha..$local_sha"
+  fi
+  gitleaks git --log-opts "$range" --redact --no-banner || exit 1
+done

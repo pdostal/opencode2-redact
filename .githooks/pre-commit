@@ -1,0 +1,7 @@
+#!/bin/sh
+# Block staged secrets before they reach a commit.
+command -v gitleaks >/dev/null 2>&1 || {
+  echo "gitleaks not installed, skipping secret scan" >&2
+  exit 0
+}
+exec gitleaks git --staged --redact --no-banner --verbose

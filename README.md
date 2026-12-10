@@ -14,6 +14,10 @@ Place this repository in a permanent directory. Add its **absolute directory pat
 
 Restart OpenCode and its background service after installation. The package uses native JavaScript and has no npm dependencies or build step. Use the TUI to see notices. For a quick check, send `API_KEY=dummy-for-testing` in a fresh chat. The local prompt retains the value and the notice reports a match.
 
+## Hooks
+
+`npm run hooks` points `core.hooksPath` at `.githooks`, which runs [gitleaks](https://github.com/gitleaks/gitleaks) before every commit (staged content) and every push (commits not yet on the remote). Both hooks fail open when gitleaks is absent, so install it first: `brew install gitleaks` or the release tarball. `.gitleaks.toml` allowlists `test/` because the fixtures hold deliberately fake credentials. The same scan runs in CI on every push and pull request.
+
 ## Coverage
 
 - The content scanner handles literal credential assignments, JSON credentials, Basic/Bearer credentials, common vendor tokens, JWTs, private keys, certificates, certificate signing requests, SSH public keys, and PGP armored keys. It also uses an entropy heuristic for unlabeled generated strings. Some IDs and hashes in free text will match.

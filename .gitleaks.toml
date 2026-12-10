@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures contain deliberately fake credentials."
+paths = ['''^test/''']

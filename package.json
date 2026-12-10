@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "exports": { ".": "./server.js", "./tui": "./tui.js", "./rpc": "./rpc.js" },
-  "scripts": { "test": "node --test test/*.test.js" }
+  "scripts": { "test": "node --test test/*.test.js", "hooks": "git config core.hooksPath .githooks" }
 }
