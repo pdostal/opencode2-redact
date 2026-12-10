@@ -1,0 +1,26 @@
+name: publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Check tag matches package version
+        run: |
+          test "${GITHUB_REF_NAME#v}" = "$(npm pkg get version | tr -d '"')" \
+            || { echo "tag ${GITHUB_REF_NAME} does not match package.json"; exit 1; }
+      - run: npm test
+      - run: npm publish --access public

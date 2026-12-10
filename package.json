@@ -1,8 +1,30 @@
 {
   "name": "opencode2-redact",
   "version": "0.1.0",
-  "private": true,
+  "description": "One-way secret masking for OpenCode 2 prompts, tool results and model requests.",
+  "license": "MIT",
+  "author": "Pavel Dostál",
   "type": "module",
   "exports": { ".": "./server.js", "./tui": "./tui.js", "./rpc": "./rpc.js" },
-  "scripts": { "test": "node --test test/*.test.js", "hooks": "git config core.hooksPath .githooks" }
+  "files": [
+    "server.js",
+    "redact.js",
+    "payload.js",
+    "codec.js",
+    "rpc.js",
+    "tui.js",
+    "audit.js"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pdostal/opencode2-redact.git"
+  },
+  "homepage": "https://github.com/pdostal/opencode2-redact#readme",
+  "bugs": { "url": "https://github.com/pdostal/opencode2-redact/issues" },
+  "keywords": ["opencode", "redact", "secrets", "masking", "plugin"],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "prepublishOnly": "npm test"
+  },
+  "publishConfig": { "access": "public", "provenance": true }
 }

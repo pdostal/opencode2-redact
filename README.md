@@ -1,18 +1,24 @@
 # opencode2-redact
 
+[![npm](https://img.shields.io/npm/v/opencode2-redact)](https://www.npmjs.com/package/opencode2-redact)
+
 One-way secret masking for OpenCode 2. Your terminal and local session history keep the original user messages and tool output. The model-facing copy substitutes `[REDACTED]`. A session-scoped TUI notice reports the number of occurrences each scan replaced. History replay can report the same occurrence on subsequent requests. The plugin keeps no secret dictionary or reversal table. TUI notices are emitted per source and only for external input: prompts, tool results, and tool arguments. Model text and reasoning are masked silently. Set `OPENCODE_REDACT_LOG` to a file path, or `1` for the default state directory, to append original redacted lines as JSONL with mode `0600`. It is off by default and the file contains secrets.
 
 ## Install
 
-Place this repository in a permanent directory. Add its **absolute directory path** to the existing `plugins` array in `~/.config/opencode/opencode.json`. In a container, use a path visible from inside the container.
+```sh
+npm install --prefix /opt/opencode2-redact opencode2-redact
+```
+
+Add the **absolute directory path** to the existing `plugins` array in `~/.config/opencode/opencode.json`; for this layout that is `/opt/opencode2-redact/node_modules/opencode2-redact`. In a container, use a path visible from inside the container.
 
 ```json
 {
-  "plugins": ["/absolute/path/to/opencode2-redact"]
+  "plugins": ["/opt/opencode2-redact/node_modules/opencode2-redact"]
 }
 ```
 
-Restart OpenCode and its background service after installation. The package uses native JavaScript and has no npm dependencies or build step. Use the TUI to see notices. For a quick check, send `API_KEY=dummy-for-testing` in a fresh chat. The local prompt retains the value and the notice reports a match.
+Restart OpenCode and its background service after installation or upgrade. The package is plain JavaScript with no npm dependencies and no build step. Use the TUI to see notices. For a quick check, send `API_KEY=dummy-for-testing` in a fresh chat. The local prompt retains the value and the notice reports a match.
 
 ## Hooks
 
