@@ -26,5 +26,5 @@
     "test": "node --test test/*.test.js",
     "prepublishOnly": "npm test"
   },
-  "publishConfig": { "access": "public", "provenance": true }
+  "publishConfig": { "access": "public" }
 }
