@@ -5,6 +5,7 @@
   "license": "MIT",
   "author": "Pavel Dostál",
   "type": "module",
+  "engines": { "node": ">=18" },
   "exports": { ".": "./server.js", "./tui": "./tui.js", "./rpc": "./rpc.js" },
   "files": [
     "server.js",
