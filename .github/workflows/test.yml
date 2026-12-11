@@ -12,7 +12,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
-      # engines floor is >=18; the matrix covers the oldest supported and current releases.
+      # Matches the engines floor in package.json.
       matrix:
         node-version: [22.x, 24.x, 26.x]
     steps:

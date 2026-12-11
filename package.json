@@ -5,7 +5,7 @@
   "license": "MIT",
   "author": "Pavel Dostál",
   "type": "module",
-  "engines": { "node": ">=18" },
+  "engines": { "node": ">=22" },
   "exports": { ".": "./server.js", "./tui": "./tui.js", "./rpc": "./rpc.js" },
   "files": [
     "server.js",
@@ -25,6 +25,7 @@
   "keywords": ["opencode", "redact", "secrets", "masking", "plugin"],
   "scripts": {
     "test": "node --test test/*.test.js",
+    "hooks": "git config core.hooksPath .githooks",
     "prepublishOnly": "npm test"
   },
   "publishConfig": { "access": "public" }
