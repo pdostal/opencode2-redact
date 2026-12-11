@@ -7,16 +7,20 @@ One-way secret masking for OpenCode 2. Your terminal and local session history k
 ## Install
 
 ```sh
-npm install --prefix /opt/opencode2-redact opencode2-redact
+opencode plugin add opencode2-redact
 ```
 
-Add the **absolute directory path** to the existing `plugins` array in `~/.config/opencode/opencode.json`; for this layout that is `/opt/opencode2-redact/node_modules/opencode2-redact`. In a container, use a path visible from inside the container.
+Install the package with the CLI, or add the bare name to the global `plugins` array in `~/.config/opencode/opencode.jsonc` yourself:
 
-```json
+```jsonc
 {
-  "plugins": ["/opt/opencode2-redact/node_modules/opencode2-redact"]
+  "plugins": ["opencode2-redact"]
 }
 ```
+
+Add the same entry to `opencode.jsonc` or `.opencode/opencode.jsonc` in a project to enable the plugin for that project only.
+
+One entry is enough: the server part loads from `.` and the TUI part from `./tui`, so no `cli.json` entry is needed. A bare name stays on the version it installed; `opencode plugin update` moves it, and `opencode2-redact@0.1.0` pins an exact version.
 
 Restart OpenCode and its background service after installation or upgrade. The package is plain JavaScript with no npm dependencies and no build step. Use the TUI to see notices. For a quick check, send `API_KEY=dummy-for-testing` in a fresh chat. The local prompt retains the value and the notice reports a match.
 
