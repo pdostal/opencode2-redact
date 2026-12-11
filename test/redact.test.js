@@ -24,6 +24,11 @@ const cases = [
  ["Authorization: Basic " + "dXNlcjpwYXNz", "Authorization: Basic " + marker],
  ["Pub"+"keyAccepted"+"Algorithms", "Pub"+"keyAccepted"+"Algorithms"],
  ["token "+"="+"> binary(x)", "token "+"="+"> binary(x)"],
+ ["id-token: "+"read", "id-token: "+"read"],
+ ["permissions:\n  contents: "+"read"+"\n  id-token: "+"write",
+  "permissions:\n  contents: "+"read"+"\n  id-token: "+"write"],
+ ["id_token="+"s3cr3t", "id_token="+marker],
+ ["token: "+"write", "token: "+"write"],
 ];
 for (const [source,expected] of cases) test(source.slice(0,35),()=>assert.equal(scanner().text(source),expected));
 test("base64 images survive",()=>{

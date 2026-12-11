@@ -73,7 +73,7 @@ export function scanner(options = {}) {
           if (!sensitiveField(key)) return all;
           const delim = double !== undefined ? '"' : single !== undefined ? "'" : "";
           const value = double ?? single ?? bare;
-          if (/^(?:Basic|Bearer)$/i.test(value)) return all;
+          if (/^(?:Basic|Bearer|read|write|none|write-all)$/i.test(value)) return all;
           return quote + key + quote + sep + delim + mask(value, source) + delim;
         })
       .replace(/\b((?:ssh-|ecdsa-|sk-ssh-|sk-ecdsa-)[\w@.-]+[ \t]+)([A-Za-z0-9+/]{12,}={0,2})(?:[ \t]+[^\r\n]*)?/g, all => mask(all, source))
