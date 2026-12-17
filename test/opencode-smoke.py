@@ -69,12 +69,13 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
     records = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
     assert records and all(r["type"] != "error" for r in records), output
     local = run("session", "export", records[0]["sessionID"])
-    assert file_secret in local and prompt_secret in local
+    assert file_secret not in local and prompt_secret not in local
+    assert "[REDACTED]" in local
     assert fixture.read_text() == "API_KEY=" + file_secret
     assert len(requests) >= 4
     bodies = [json.dumps(payload) for payload, _ in requests]
     assert all(prompt_secret not in b and file_secret not in b for b in bodies)
     assert any("API_KEY=[REDACTED]" in b and "narrower edit" in b for b in bodies)
     assert all(auth == "Bearer local-only" for _, auth in requests)
-    print(f"PASS: {len(requests)} provider requests, original session export, rejected file write.")
+    print(f"PASS: {len(requests)} provider requests, redacted session export, rejected file write.")
     server.shutdown()

@@ -1,5 +1,4 @@
 export const marker = "[REDACTED]";
-import { audit, auditOn } from "./audit.js";
 const reference = /^(?:\$[A-Za-z_]\w*|\$\{[A-Za-z_]\w*\})$/;
 const field = /^(?:.*[_-])?(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|authorization)$/i;
 export const sensitiveField = key => field.test(key.replace(/([a-z])([A-Z])/g, "$1_$2"));
@@ -31,17 +30,17 @@ function image(input) {
   return input.length >= 64 && base64.test(input) && binary(Buffer.from(input.slice(0, 44), "base64"));
 }
 
-export function scanner(options = {}) {
-  const { stage = "", sessionID = "" } = options;
+export function scanner() {
   const counts = {};
+  function bump(source) { counts[source] = (counts[source] ?? 0) + 1; }
   function mask(value, source = "model") {
     if (!value || value === marker || reference.test(value)) return value;
-    counts[source] = (counts[source] ?? 0) + 1;
+    bump(source);
     return marker;
   }
-  function text(input, source = "model") {
-    if (image(input)) return input;
-    const original = input;
+  const tokenExact = /^\x01\d+\x02$/;
+  function run(input, source, maskValue) {
+    if (image(input)) return { skipped: true, clean: input, kept: [] };
     const kept = [];
     input = input
       .replace(/data:[\w.+-]+\/[\w.+-]+;base64,[A-Za-z0-9+/=\r\n]+/gi, m => `\x00${kept.push(m) - 1}\x00`)
@@ -59,34 +58,77 @@ export function scanner(options = {}) {
         j++;
       }
       const last = lines[j].indexOf(end);
-      const suffix = last >= 0 ? lines[j].slice(last + end.length) : "";
-      lines.splice(i, j-i+1, lines[i].slice(0,match.index) + mask(match[0], source) + suffix);
+      const blockEnd = last >= 0 ? last + end.length : lines[j].length;
+      const suffix = lines[j].slice(blockEnd);
+      const block = j === i
+        ? lines[i].slice(match.index, blockEnd)
+        : [lines[i].slice(match.index), ...lines.slice(i + 1, j), lines[j].slice(0, blockEnd)].join("\n");
+      lines.splice(i, j - i + 1, lines[i].slice(0, match.index) + maskValue(block, source) + suffix);
     }
     const clean = lines.join("\n")
       .replace(/(\b[a-z][a-z\d+.-]*:\/\/[^\s:/@]+:)([^\s/@]+)(@)/gi,
-        (_, prefix, password, at) => prefix + mask(password, source) + at)
-      .replace(/(\bBearer\s+)([^\s,"';]+)/gi, (_, prefix, v) => prefix + mask(v, source))
+        (_, prefix, password) => prefix + maskValue(password, source) + "@")
+      .replace(/(\bBearer\s+)([^\s,"';]+)/gi, (_, prefix, v) => prefix + maskValue(v, source))
       .replace(/(\b(?:Proxy-)?Authorization[ \t]*:[ \t]*Basic[ \t]+)([^\s,"';]+)/gi,
-        (_, prefix, v) => prefix + mask(v, source))
+        (_, prefix, v) => prefix + maskValue(v, source))
       .replace(/(?<![\w.-])(["']?)((?:[\w.-]{0,128}?)(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|secret[_-]?key|authorization))\1([ \t]*[:=][ \t]*)(?![=>])(?:"((?:\\.|[^"\\])*)"|'([^']*)'|(\$\{\w+\}|\[REDACTED\]|[^\s,;'"{}]+))/gi,
         (all, quote, key, sep, double, single, bare) => {
           if (!sensitiveField(key)) return all;
           const delim = double !== undefined ? '"' : single !== undefined ? "'" : "";
           const value = double ?? single ?? bare;
           if (/^(?:Basic|Bearer|read|write|none|write-all)$/i.test(value)) return all;
-          return quote + key + quote + sep + delim + mask(value, source) + delim;
+          return quote + key + quote + sep + delim + maskValue(value, source) + delim;
         })
-      .replace(/\b((?:ssh-|ecdsa-|sk-ssh-|sk-ecdsa-)[\w@.-]+[ \t]+)([A-Za-z0-9+/]{12,}={0,2})(?:[ \t]+[^\r\n]*)?/g, all => mask(all, source))
-      .replace(known, token => mask(token, source))
+      .replace(/\b((?:ssh-|ecdsa-|sk-ssh-|sk-ecdsa-)[\w@.-]+[ \t]+)([A-Za-z0-9+/]{12,}={0,2})(?:[ \t]+[^\r\n]*)?/g, all => maskValue(all, source))
+      .replace(known, token => maskValue(token, source))
       // Slash splits tokens; paths and URLs are not secrets.
-      .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+-]{24,}={0,2}/g, token => !reference.test(token) && generated(token) ? mask(token, source) : token);
-    const result = kept.length ? clean.replace(/\x00(\d+)\x00/g, (_, i) => kept[+i]) : clean;
-    if (auditOn()) {
-      const before = original.split("\n"), after = result.split("\n");
-      for (let i = 0; i < Math.min(before.length, after.length); i++)
-        if (before[i] !== after[i]) audit({stage, sessionID, source, line: i + 1, text: before[i]});
-    }
-    return result;
+      .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+-]{24,}={0,2}/g, token => !reference.test(token) && generated(token) ? maskValue(token, source) : token);
+    return { skipped: false, clean, kept };
   }
-  return { text, mask, get count() { return Object.values(counts).reduce((a, b) => a + b, 0); }, get counts() { return counts; } };
+  function restore(value, kept) {
+    return kept.length ? value.replace(/\x00(\d+)\x00/g, (_, i) => kept[+i]) : value;
+  }
+  function text(input, source = "model") {
+    if (typeof input !== "string") return input;
+    const result = run(input, source, mask);
+    if (result.skipped) return input;
+    return restore(result.clean, result.kept);
+  }
+  function analyze(input, source = "model") {
+    if (typeof input !== "string" || image(input)) return { text: input, matches: [] };
+    const values = [];
+    const tokenMask = (value, src = source) => {
+      if (!value || value === marker || reference.test(value) || tokenExact.test(value)) return value;
+      const id = values.push(value) - 1;
+      bump(src);
+      return `\x01${id}\x02`;
+    };
+    const result = run(input, source, tokenMask);
+    const clean = restore(result.clean, result.kept);
+    const newlines = [];
+    for (let i = 0; i < input.length; i++) if (input.charCodeAt(i) === 10) newlines.push(i);
+    const lineAt = offset => {
+      let low = 0, high = newlines.length;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (newlines[mid] < offset) low = mid + 1; else high = mid;
+      }
+      return low + 1;
+    };
+    const matches = [];
+    const token = /\x01(\d+)\x02/g;
+    let cursor = 0, originalPos = 0, match;
+    while ((match = token.exec(clean))) {
+      originalPos += clean.slice(cursor, match.index).length;
+      const value = restore(values[+match[1]], result.kept);
+      const start = originalPos;
+      const end = start + value.length;
+      matches.push({ start, end, line: lineAt(start) });
+      originalPos = end;
+      cursor = match.index + match[0].length;
+    }
+    const masked = clean.replace(/\x01(\d+)\x02/g, marker);
+    return { text: masked, matches };
+  }
+  return { text, mask, analyze, get count() { return Object.values(counts).reduce((a, b) => a + b, 0); }, get counts() { return counts; } };
 }

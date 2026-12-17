@@ -19,8 +19,7 @@
     "payload.js",
     "codec.js",
     "rpc.js",
-    "tui.js",
-    "audit.js"
+    "tui.js"
   ],
   "repository": {
     "type": "git",

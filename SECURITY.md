@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest `0.1.x` release is supported.
+Only the latest `0.2.x` release is supported.
 
 ## What counts as a vulnerability
 
@@ -21,7 +21,7 @@ This project has a single maintainer. Reports are acknowledged within seven days
 
 These are expected behaviour, not vulnerabilities:
 
-- The local database and ordinary session exports keep the original values.
+- New prompts and tool results are stored as `[REDACTED]`; already-stored history and direct `!` shell commands keep original values in the local database and ordinary session exports. The TUI masks detected originals on screen.
 - Pattern matching can miss unfamiliar credentials, particularly short unlabeled strings. Some IDs and hashes in free text will match instead.
 - Arbitrary shell commands and third-party file-writing tools are outside the marker-insert guard.
 - Images, binary attachments, provider-specific opaque content, separate services invoked by tools, and transports that bypass OpenCode's native hooks are outside the tested boundary.

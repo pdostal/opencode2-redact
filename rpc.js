@@ -4,7 +4,10 @@ export const notices = {
   methods: {},
   events: { masked: { schema: {
     type: "object",
-    properties: { sessionID: {type:"string"}, source: {type:"string"}, count: {type:"integer"}, stage: {type:"string"} },
+    properties: {
+      sessionID: {type:"string"}, source: {type:"string"}, count: {type:"integer"}, stage: {type:"string"},
+      locations: {type:"array", items: {type:"string"}}
+    },
     required: ["sessionID","source","count","stage"], additionalProperties: false
   } } }
 };

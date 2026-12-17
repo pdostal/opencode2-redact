@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/opencode2-redact)](https://www.npmjs.com/package/opencode2-redact)
 
-One-way secret masking for OpenCode 2. Your terminal and local session history keep the original user messages and tool output. The model-facing copy substitutes `[REDACTED]`. A session-scoped TUI notice reports the number of occurrences each scan replaced. History replay can report the same occurrence on subsequent requests. The plugin keeps no secret dictionary or reversal table. TUI notices are emitted per source and only for external input: prompts, shell commands, tool results, and tool arguments. Model text and reasoning are masked silently. Set `OPENCODE_REDACT_LOG` to a file path, or `1` for the default state directory, to append original redacted lines as JSONL with mode `0600`. It is off by default and the file contains secrets.
+One-way secret masking for OpenCode 2. Prompts and tool results are substituted with `[REDACTED]` before they are stored, so the model and every client see the marker in chat history. Already-stored history and direct `!` shell commands are not rewritten; the TUI masks detected originals on screen. A session-scoped TUI notice reports the number of occurrences and file/line locations when available. History replay and model output can still trigger scans. The plugin keeps no secret dictionary, reversal table, or log file. TUI notices are emitted per source and only for external input: prompts, shell commands, tool results, and tool arguments. Model text and reasoning are masked silently.
 
 ## Install
 
@@ -20,9 +20,9 @@ Install the package with the CLI, or add the bare name to the global `plugins` a
 
 Add the same entry to `opencode.jsonc` or `.opencode/opencode.jsonc` in a project to enable the plugin for that project only.
 
-One entry is enough: the server part loads from `.` and the TUI part from `./tui`, so no `cli.json` entry is needed. A bare name stays on the version it installed; `opencode plugin update` moves it, and `opencode2-redact@0.1.0` pins an exact version.
+One entry is enough: the server part loads from `.` and the TUI part from `./tui`, so no `cli.json` entry is needed. A bare name stays on the version it installed; `opencode plugin update` moves it, and `opencode2-redact@0.2.0` pins an exact version.
 
-Restart OpenCode and its background service after installation or upgrade. The package is plain JavaScript with no npm dependencies and no build step. Use the TUI to see notices. For a quick check, send `API_KEY=dummy-for-testing` in a fresh chat. The local prompt retains the value and the notice reports a match.
+Restart OpenCode and its background service after installation or upgrade. The package is plain JavaScript with no npm dependencies and no build step. Use the TUI to see notices. For a quick check, send a chat message with a fake credential assignment in a fresh chat; the stored prompt shows `[REDACTED]` and the notice reports the match and line.
 
 ## Hooks
 
@@ -33,9 +33,9 @@ Restart OpenCode and its background service after installation or upgrade. The p
 - The content scanner handles literal credential assignments, JSON credentials, Basic/Bearer credentials, common vendor tokens, JWTs, private keys, certificates, certificate signing requests, SSH public keys, and PGP armored keys. It also uses an entropy heuristic for unlabeled generated strings. Some IDs and hashes in free text will match.
 - Database URLs retain username, host and path when the password is masked. Literal variable references such as `${MY_KEY}` are preserved. For truncated armored blocks the scanner resumes at the first ordinary line. It recognizes numbered lines produced by OpenCode's read tool.
 - Server hooks scan primary context, title, compaction, and transient session generation. The native HTTP and WebSocket send hooks scan the assembled request again, including content rebuilt after compaction. HTTP headers and protocol IDs are preserved. Scanning failures throw a generic error before dispatch.
-- The wire scanner targets plain JSON OpenAI-compatible Chat, Responses, and Anthropic Messages request shapes. Unknown request envelopes and unsupported content encodings stop the request; gzip and deflate bodies are decoded and re-encoded around scanning. Runtime coverage was verified on native OpenAI-compatible HTTP with OpenCode 2.4.2. WebSocket frame transformation is covered by unit tests. Images, binary attachments, provider-specific opaque content, separate services invoked by tools, and transports bypassing OpenCode's native hooks are outside the tested boundary.
+- The wire scanner targets plain JSON OpenAI-compatible Chat, Responses, and Anthropic Messages request shapes. Unknown request envelopes and unsupported content encodings stop the request; gzip and deflate bodies are decoded and re-encoded around scanning. Runtime coverage was verified on native OpenAI-compatible HTTP with OpenCode 2.4.4. WebSocket frame transformation is covered by unit tests. Images, binary attachments, provider-specific opaque content, separate services invoked by tools, and transports bypassing OpenCode's native hooks are outside the tested boundary.
 - Structured `edit`, `write`, and `apply_patch` calls that insert the literal marker are rejected. This conservative check also rejects intentional additions of that literal. Narrow edits elsewhere in the file work. Arbitrary shell commands and third-party file-writing tools are outside this guard.
-- Original values remain in the local database and ordinary session exports. Pattern matching can miss unfamiliar credentials, particularly short unlabeled strings.
+- New prompts and tool results are stored with `[REDACTED]` instead of the original values, including the model-facing copy. Already-stored history and direct `!` shell commands are not rewritten; the TUI masks detected originals on screen. Assistant text and reasoning are masked on model requests, but a model that already knew a matching value could still echo it locally. Pattern matching can miss unfamiliar credentials, particularly short unlabeled strings.
 
 ## Verify
 

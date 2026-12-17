@@ -54,7 +54,7 @@ test("guard allows unrelated changes and rejects marker writes",()=>{
 test("refuse unknown wire formats",()=>assert.throws(()=>cleanBody('{"other":1}')));
 
 import plugin from "../server.js";
-import tui from "../tui.js";
+import tui, { paintChunks, toastMessage } from "../tui.js";
 function harness() {
   const hooks = {};
   const events = [];
@@ -175,4 +175,90 @@ test("shell notices name the shell source",()=>{
   tui.setup({client:{rpc:()=>({events:{on:(_,fn)=>{callback=fn;}}})},ui:{toast:{show:t=>{toast=t;}}}});
   callback({data:{sessionID:"one",source:"shell",count:2,stage:"context"}});
   assert.match(toast.message,/in shell output/);
+});
+test("analyze matches masked output and returns ordered ranges and lines",()=>{
+  for(const [source,expected] of cases){
+    const scan=scanner();
+    const result=scan.analyze(source);
+    assert.equal(result.text,expected);
+    assert.equal(result.text,scanner().text(source));
+    for(const match of result.matches){
+      assert.ok(match.start>=0 && match.end>match.start && match.end<=source.length);
+      assert.ok(match.line>=1);
+    }
+    for(let i=1;i<result.matches.length;i++) assert.ok(result.matches[i].start>=result.matches[i-1].end);
+  }
+  const input="first\napi_key=s3cr3t\nlast";
+  const result=scanner().analyze(input);
+  assert.equal(result.matches[0].line,2);
+  assert.equal(result.text,"first\napi_key="+marker+"\nlast");
+});
+test("armor blocks report one range covering the whole block",()=>{
+  const key="-----BEGIN PRIVATE KEY-----\n"+"A".repeat(64)+"\n-----END PRIVATE KEY-----";
+  const result=scanner().analyze(key);
+  assert.equal(result.matches.length,1);
+  assert.equal(result.matches[0].start,0);
+  assert.equal(result.matches[0].end,key.length);
+  assert.ok(result.text.includes(marker));
+});
+test("prompt hook stores redacted text and fixes mentions",async()=>{
+  const h=harness(); await h.ready;
+  const secret="api_"+"key=s3cr3t";
+  const text="open @file then "+secret;
+  const mention={start:text.indexOf("@file"),end:text.indexOf("@file")+5,text:"@file"};
+  const event={sessionID:"one",messageID:"m1",prompt:{text,files:[{mention}]}};
+  await h.hooks["prompt"](event);
+  assert.equal(event.prompt.text,"open @file then api_"+"key="+marker);
+  assert.equal(event.prompt.files[0].mention.start,mention.start);
+  assert.equal(event.prompt.files[0].mention.end,mention.end);
+  assert.equal(h.events.length,1);
+  assert.equal(h.events[0].source,"user");
+  assert.equal(h.events[0].count,1);
+  assert.equal(h.events[0].stage,"prompt");
+  assert.deepEqual(h.events[0].locations,["line 1"]);
+
+  const after=secret+" then @file";
+  const shifted={start:after.indexOf("@file"),end:after.indexOf("@file")+5,text:"@file"};
+  const second={sessionID:"two",messageID:"m2",prompt:{text:after,agents:[{name:"x",mention:shifted}]}};
+  await h.hooks["prompt"](second);
+  assert.equal(second.prompt.agents[0].mention.start,second.prompt.text.indexOf("@file"));
+  assert.equal(second.prompt.agents[0].mention.end,second.prompt.text.indexOf("@file")+5);
+
+  const overlap={sessionID:"three",messageID:"m3",prompt:{text:secret,skills:[{id:"s",name:"x",mention:{start:0,end:secret.length,text:secret}}]}};
+  await h.hooks["prompt"](overlap);
+  assert.equal(overlap.prompt.skills[0].mention,undefined);
+});
+test("tool hook redacts stored content, metadata and errors with locations",async()=>{
+  const h=harness(); await h.ready;
+  const secret="api_"+"key=s3cr3t";
+  const event={sessionID:"one",tool:"read",input:{path:"config.txt"},status:"completed",
+    result:{content:[{type:"text",text:`1: ok\n2: ${secret}\n3: done`}],metadata:{note:secret}}};
+  await h.hooks["execute.after"](event);
+  assert.equal(event.result.content[0].text,`1: ok\n2: api_key=${marker}\n3: done`);
+  assert.equal(event.result.metadata.note,"api_key="+marker);
+  assert.equal(h.events.length,1);
+  assert.equal(h.events[0].source,"tool:read");
+  assert.equal(h.events[0].count,2);
+  assert.deepEqual(h.events[0].locations,["config.txt:2"]);
+
+  const failed={sessionID:"one",tool:"shell",input:{command:"test"},status:"error",
+    error:{message:"failed "+secret,metadata:{password:"hunter2"}}};
+  await h.hooks["execute.after"](failed);
+  assert.equal(failed.error.message,"failed api_key="+marker);
+  assert.equal(failed.error.metadata.password,marker);
+});
+test("toast includes redaction locations and chunk painting replaces markers",()=>{
+  assert.match(toastMessage({source:"tool:read",count:2,locations:["src/app.js:3","src/app.js:8"]}),/src\/app\.js:3, src\/app\.js:8/);
+  assert.equal(toastMessage({source:"user",count:1}).includes(" — "),false);
+  const style={fg:{bright:true},attributes:5};
+  const chunks=[{__isChunk:true,text:"before api_",fg:"red"},{__isChunk:true,text:"key=s3cr3t after",bg:"blue"}];
+  const full=chunks.map(chunk=>chunk.text).join("");
+  const matches=scanner().analyze(full).matches;
+  assert.equal(matches.length,1);
+  const out=paintChunks(chunks,matches,style);
+  assert.equal(out.map(chunk=>chunk.text).join(""),"before api_key="+marker+" after");
+  const marked=out.find(chunk=>chunk.text===marker);
+  assert.equal(marked.fg,style.fg);
+  assert.equal(marked.attributes&5,5);
+  assert.equal(marked.bg,"blue");
 });
