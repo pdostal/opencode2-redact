@@ -153,10 +153,26 @@ test("OpenCode tool parts split input and output sources",()=>{
    state:{input:{command:secret},content:[{type:"text",text:secret}]}}]}]};
  assert.deepEqual(cleanSession(event).counts,{"tool-input:shell":1,"tool:shell":1});
 });
+test("shell commands the user runs with ! notify as shell",async()=>{
+ const h=harness(); await h.ready;
+ const secret="tok"+"en=s3cr3t";
+ const event={sessionID:"one",messages:[{role:"user",metadata:{source:"shell"},
+  content:[{type:"text",text:"The following shell command was executed by the user:\n<background-result kind=\"shell\" command=\""+secret+"\">\n"+secret}]}]};
+ await h.hooks["context"](event);
+ assert.deepEqual(h.events.map(e=>e.source),["shell"]);
+ assert.equal(h.events[0].count,2);
+ assert.ok(!event.messages[0].content[0].text.includes("s3cr3t"));
+});
 test("session notice is scoped and carries only a count",()=>{
   let callback,toast;
   tui.setup({client:{rpc:()=>({events:{on:(_,fn)=>{callback=fn;}}})},ui:{toast:{show:t=>{toast=t;}}}});
   callback({data:{sessionID:"one",count:2,stage:"context"}});
   assert.equal(toast.sessionID,"one");
   assert.match(toast.message,/Masked 2/);
+});
+test("shell notices name the shell source",()=>{
+  let callback,toast;
+  tui.setup({client:{rpc:()=>({events:{on:(_,fn)=>{callback=fn;}}})},ui:{toast:{show:t=>{toast=t;}}}});
+  callback({data:{sessionID:"one",source:"shell",count:2,stage:"context"}});
+  assert.match(toast.message,/in shell output/);
 });

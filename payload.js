@@ -29,6 +29,7 @@ function resultSource(value, names) {
 
 function partSource(part, source, names) {
   if (!part || typeof part !== "object") return source;
+  if (part.metadata?.source === "shell" || part.type === "shell") return "shell";
   if (part.role === "user" || part.type === "user") return "user";
   if (part.role === "system" || part.role === "developer" || part.type === "system") return "prompt";
   if (part.role === "assistant" || part.type === "assistant") return "model";
