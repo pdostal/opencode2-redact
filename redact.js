@@ -20,8 +20,37 @@ function entropyOf(token) {
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const simple = p => /^[A-Za-z]+$/.test(p) || /^\d+$/.test(p) || /^[A-Za-z]+\d+$/.test(p) || /^\d+[A-Za-z]+$/.test(p);
 
+function decodeBase64(token) {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(token)) return null;
+  const body = token.replace(/=+$/, "");
+  if (body.length % 4 === 1) return null;
+  const pad = token.length - body.length;
+  const expected = (4 - body.length % 4) % 4;
+  if (pad !== 0 && pad !== expected) return null;
+  const raw = Buffer.from(body.padEnd(body.length + expected, "="), "base64");
+  return raw.toString("base64").replace(/=+$/, "") === body ? raw : null;
+}
+function printable(raw) {
+  return raw.length > 0 && raw.every(b => b === 9 || b === 10 || b === 13 || (b >= 32 && b <= 126));
+}
+function decode64url(part) {
+  if (!/^[A-Za-z0-9_-]+$/.test(part) || part.length % 4 === 1) return null;
+  const raw = Buffer.from(part.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  return raw.toString("base64url") === part ? raw : null;
+}
+function githubId(token) {
+  if (!/^[A-Z]{1,4}_(?:kgDO|kwDO)[A-Za-z0-9_-]{8,}$/.test(token)) return false;
+  const raw = decode64url(token.slice(token.indexOf("_") + 1));
+  return raw !== null && raw.length >= 10 && raw.length <= 64;
+}
+
+function exempt(token) {
+  return uuid.test(token) || /\d{8}T\d{4,6}Z?/i.test(token) || githubId(token) ||
+    /^(?:[0-9a-f]{7,12}|[0-9a-f]{40}|[0-9a-f]{64})$/.test(token);
+}
+
 function generated(token) {
-  if (uuid.test(token) || /\d{8}T\d{4,6}Z?/i.test(token)) return false;
+  if (exempt(token)) return false;
   if (/^\d[\d_-]*$/.test(token)) return token.replace(/\D/g, "").length >= 16;
   if (/^[\da-f]{32,}$/i.test(token)) return entropyOf(token) >= 3.4;
   if (!/[A-Za-z]/.test(token)) return false;
@@ -38,6 +67,10 @@ function generated(token) {
   if (parts.every(simple)) {
     const lettersOnly = parts.every(p => /^[A-Za-z]+$/.test(p));
     return lettersOnly && randomCase;
+  }
+  if (body === body.toLowerCase()) {
+    const runs = body.match(/[a-z]+/g) ?? [];
+    if (runs.length >= 2 && runs.every(run => run.length >= 2)) return false;
   }
   return digitTransitions >= 2 || randomCase;
 }
@@ -63,7 +96,18 @@ export function scanner() {
     return marker;
   }
   const tokenExact = /^\x01\d+\x02$/;
-  function run(input, source, maskValue) {
+  function encoded(token, source, depth) {
+    const raw = decodeBase64(token);
+    if (!raw) return null;
+    if (!printable(raw)) return token.includes("=") || (/\d/.test(token) && entropyOf(token) >= 4) ? true : null;
+    const decoded = raw.toString("utf8");
+    if (/^\d+:[A-Za-z]+\d+$/.test(decoded)) return false;
+    if (/^[^\s:/]+:[^\s:/]+$/.test(decoded)) return true;
+    if (depth >= 2) return true;
+    const probed = run(decoded, source, v => !v || v === marker || reference.test(v) ? v : marker, depth + 1).clean;
+    return probed !== decoded;
+  }
+  function run(input, source, maskValue, depth = 0) {
     if (image(input)) return { skipped: true, clean: input, kept: [] };
     const kept = [];
     input = input
@@ -105,8 +149,21 @@ export function scanner() {
         })
       .replace(/\b((?:ssh-|ecdsa-|sk-ssh-|sk-ecdsa-)[\w@.-]+[ \t]+)([A-Za-z0-9+/]{12,}={0,2})(?:[ \t]+[^\r\n]*)?/g, all => maskValue(all, source))
       .replace(known, token => maskValue(token, source))
+      .replace(/(?<![A-Za-z0-9+/=])(?=[A-Za-z0-9+/]*\/)[A-Za-z0-9+/]{11,}={0,2}(?![A-Za-z0-9+/=])/g,
+        token => !exempt(token) && encoded(token, source, depth) === true ? maskValue(token, source) : token)
       // Slash splits tokens; paths and URLs are not secrets.
-      .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+-]{11,}={0,2}/g, token => !reference.test(token) && generated(token) ? maskValue(token, source) : token);
+      .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+-]{11,}={0,2}/g, (token, offset, text) => {
+        if (reference.test(token)) return token;
+        if (exempt(token)) return token;
+        const before = text[offset - 1];
+        const after = text.slice(offset + token.length);
+        const pathStart = before === "/" || before === "\\" || (before === "." && /[\\/]/.test(text[offset - 2] ?? ""));
+        if (pathStart && /^\.[A-Za-z0-9]{1,8}(?![A-Za-z0-9])/.test(after)) return token;
+        const kind = encoded(token, source, depth);
+        if (kind === false) return token;
+        if (kind === true) return maskValue(token, source);
+        return generated(token) ? maskValue(token, source) : token;
+      });
     return { skipped: false, clean, kept };
   }
   function restore(value, kept) {

@@ -288,3 +288,64 @@ test("toast includes redaction locations and chunk painting replaces markers",()
   assert.equal(marked.attributes&5,5);
   assert.equal(marked.bg,"blue");
 });
+test("keeps legitimate base64 identifiers, paths, git refs and version tokens",()=>{
+  const b64 = s => Buffer.from(s).toString("base64");
+  const prefixed = "PRRT_" + "kwDO" + "AQ0E" + "UM7" + "GJa8w";
+  const repoNode = "R_" + "kgDO" + "JxYz" + "AbCd" + "EfGh";
+  const prNode = "PR_" + "kwDO" + "AQ0E" + "UM8A" + "AAAB" + "YCpU" + "Eg";
+  const kept = [
+    b64("010:Repository17630288"),
+    b64("012:Organization6918706"),
+    prefixed,
+    repoNode,
+    prNode,
+    "/home/coder/.cache/tmp/opencode/ses_" + "9f8e" + "7d6c" + "5b4a" + "3210" + ".log",
+    "/tmp/AbCdEf123456.json",
+    "a837" + "b59",
+    "a837" + "b5921fa",
+    "a837" + "b5921fab",
+    "0123456789abcdef".repeat(2) + "01234567",
+    "0123456789abcdef".repeat(4),
+    "opensuse" + "15" + "sp4",
+    "sle" + "micro" + "6" + "sp1",
+    "release" + "2026" + "build" + "7",
+    "abc" + "123" + "def" + "456",
+    "foo1" + "bar2" + "baz3",
+    "clientSecret",
+    "sessionSecret",
+    "20261212T123456Z",
+    b64("hello world"),
+    b64("a normal sentence"),
+  ];
+  for (const value of kept) assert.equal(scanner().text(value),value);
+});
+test("masks encoded secrets and still catches strict tokens",()=>{
+  const b64 = s => Buffer.from(s).toString("base64");
+  const secret = ["api","key"].join("_") + "=" + "s3" + "cr3t";
+  const bad = [
+    b64("user" + ":" + "pass"),
+    b64("admin" + ":" + "super" + "secret"),
+    b64(secret),
+    Buffer.from(Array.from({length:24},(_,i)=>(i*97+41)&255)).toString("base64"),
+    Buffer.from([0x80,0x81,0x82,0x83,0x84,0x85,0x86,0x87,0x88,0x89]).toString("base64"),
+    "0123456789abcdef".repeat(2),
+    "prrt_" + "kwDO" + "AQ0E" + "UM7" + "GJa8w",
+    "Xk9m" + "P2qR" + "7sT",
+    "aBcDe" + "FgHi" + "JkL",
+    b64("Xk9m" + "P2qR" + "7sT"),
+  ];
+  for (const value of bad) assert.equal(scanner().text(value),marker);
+  const key = ["API","KEY"].join("_") + "=";
+  assert.equal(scanner().text(key + "0123456789abcdef".repeat(2) + "01234567"), key + marker);
+  assert.equal(scanner().text(key + "0123456789abcdef".repeat(4)), key + marker);
+});
+test("decoded base64 secret counts once and reports location",()=>{
+  const secret = ["api","key"].join("_") + "=" + "s3" + "cr3t";
+  const value = Buffer.from(secret).toString("base64");
+  const scan = scanner();
+  const result = scan.analyze("line one\n" + value + "\nlast");
+  assert.equal(result.text,"line one\n" + marker + "\nlast");
+  assert.equal(result.matches.length,1);
+  assert.equal(result.matches[0].line,2);
+  assert.equal(scan.count,1);
+});

@@ -20,7 +20,7 @@ Install the package with the CLI, or add the bare name to the global `plugins` a
 
 Add the same entry to `opencode.jsonc` or `.opencode/opencode.jsonc` in a project to enable the plugin for that project only.
 
-One entry is enough: the server part loads from `.` and the TUI part from `./tui`, so no `cli.json` entry is needed. A bare name stays on the version it installed; `opencode plugin update` moves it, and `opencode2-redact@0.2.1` pins an exact version.
+One entry is enough: the server part loads from `.` and the TUI part from `./tui`, so no `cli.json` entry is needed. A bare name stays on the version it installed; `opencode plugin update` moves it, and `opencode2-redact@0.2.2` pins an exact version.
 
 Restart OpenCode and its background service after installation or upgrade. The package is plain JavaScript with no npm dependencies and no build step. Use the TUI to see notices. For a quick check, send a chat message with a fake credential assignment in a fresh chat; the stored prompt shows `[REDACTED]` and the notice reports the match and line.
 
@@ -30,7 +30,7 @@ Restart OpenCode and its background service after installation or upgrade. The p
 
 ## Coverage
 
-- The content scanner handles literal credential assignments, JSON credentials, Basic/Bearer credentials, common vendor tokens, JWTs, private keys, certificates, certificate signing requests, SSH public keys, and PGP armored keys. It also classifies unlabeled opaque tokens by letter/digit interleaving and case changes, skipping structured identifiers, timestamps, UUIDs, and short or word-prefixed numbers. Standalone 16+ digit numbers and long hex strings still match.
+- The content scanner handles literal credential assignments, JSON credentials, Basic/Bearer tokens, common vendor tokens, JWTs, private keys, certificates, certificate signing requests, SSH public keys, and PGP armored keys. It decodes base64 candidates: benign text and GitHub node IDs (legacy base64 and prefixed GraphQL forms) are kept, while encoded credentials, non-printable blobs, and high-entropy tokens are masked. Unlabeled opaque tokens are classified by letter/digit interleaving and case changes, skipping structured identifiers, timestamps, UUIDs, file stems in paths, 7-12-char short git refs, 40/64-char full git hashes, and word-like version/product names. Standalone 16+ digit numbers and other long hex strings still match.
 - Database URLs retain username, host and path when the password is masked. Literal variable references such as `${MY_KEY}` are preserved. For truncated armored blocks the scanner resumes at the first ordinary line. It recognizes numbered lines produced by OpenCode's read tool.
 - Server hooks scan primary context, title, compaction, and transient session generation. The native HTTP and WebSocket send hooks scan the assembled request again, including content rebuilt after compaction. HTTP headers and protocol IDs are preserved. Scanning failures throw a generic error before dispatch.
 - The wire scanner targets plain JSON OpenAI-compatible Chat, Responses, and Anthropic Messages request shapes. Unknown request envelopes and unsupported content encodings stop the request; gzip and deflate bodies are decoded and re-encoded around scanning. Runtime coverage was verified on native OpenAI-compatible HTTP with OpenCode 2.4.4. WebSocket frame transformation is covered by unit tests. Images, binary attachments, provider-specific opaque content, separate services invoked by tools, and transports bypassing OpenCode's native hooks are outside the tested boundary.
