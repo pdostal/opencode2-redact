@@ -1,6 +1,6 @@
 {
   "name": "opencode2-redact",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "One-way secret masking for OpenCode 2 prompts, tool results and model requests.",
   "license": "MIT",
   "author": "Pavel Dostál",
