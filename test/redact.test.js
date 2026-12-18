@@ -364,3 +364,21 @@ test("keeps camelCase code identifiers",()=>{
   const bad = ["aBcDe" + "FgHi" + "JkL", "Xk9m" + "P2qR" + "7sT"];
   for (const value of bad) assert.equal(scanner().text(value),marker);
 });
+test("keeps digit-bearing camelCase identifiers",()=>{
+  const kept = [
+    "utf" + "8" + "Encode",
+    "base" + "64" + "Encode",
+    "base" + "64" + "Decode",
+    "encode" + "UTF" + "8" + "String",
+    "read" + "UInt" + "32" + "BE",
+    "is" + "Base" + "64" + "Data",
+    "const decoded = utf" + "8" + "Encode(input);",
+  ];
+  for (const value of kept) assert.equal(scanner().text(value),value);
+  const bad = [
+    "f4" + "ve3" + "c74" + "g37" + "v42" + "c",
+    "chinese" + "12" + "r" + "3" + "t" + "4" + "secret",
+    "Xk9m" + "P2qR" + "7sT",
+  ];
+  for (const value of bad) assert.equal(scanner().text(value),marker);
+});

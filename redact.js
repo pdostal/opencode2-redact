@@ -69,10 +69,11 @@ function generated(token) {
     const camelRuns = body.match(/[a-z]{2,}/g) ?? [];
     return lettersOnly && randomCase && camelRuns.length < 2;
   }
+  const lowerRuns = body.match(/[a-z]+/g) ?? [];
   if (body === body.toLowerCase()) {
-    const runs = body.match(/[a-z]+/g) ?? [];
-    if (runs.length >= 2 && runs.every(run => run.length >= 2)) return false;
-  }
+    if (lowerRuns.length >= 2 && lowerRuns.every(run => run.length >= 2)) return false;
+  } else if (lowerRuns.filter(run => run.length >= 2).length >= 2 &&
+    lowerRuns.filter(run => run.length === 1).length <= 1) return false;
   return digitTransitions >= 2 || randomCase;
 }
 
