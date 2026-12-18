@@ -45,8 +45,8 @@ function githubId(token) {
 }
 
 function exempt(token) {
-  return uuid.test(token) || /\d{8}T\d{4,6}Z?/i.test(token) || githubId(token) ||
-    /^(?:[0-9a-f]{7,12}|[0-9a-f]{40}|[0-9a-f]{64})$/.test(token);
+  return uuid.test(token) || /\d{8}T\d{4,6}Z?/i.test(token) || /^\d{4}-\d{2}-\d{2}T\d{2}$/i.test(token) ||
+    githubId(token) || /^(?:[0-9a-f]{7,12}|[0-9a-f]{40}|[0-9a-f]{64})$/.test(token);
 }
 
 function generated(token) {
@@ -152,7 +152,12 @@ export function scanner() {
       .replace(/\b((?:ssh-|ecdsa-|sk-ssh-|sk-ecdsa-)[\w@.-]+[ \t]+)([A-Za-z0-9+/]{12,}={0,2})(?:[ \t]+[^\r\n]*)?/g, all => maskValue(all, source))
       .replace(known, token => maskValue(token, source))
       .replace(/(?<![A-Za-z0-9+/=])(?=[A-Za-z0-9+/]*\/)[A-Za-z0-9+/]{11,}={0,2}(?![A-Za-z0-9+/=])/g,
-        token => !exempt(token) && encoded(token, source, depth) === true ? maskValue(token, source) : token)
+        (token, offset, input) => {
+          if (exempt(token)) return token;
+          const prefix = input.slice(0, offset);
+          if (/(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\/)[^\s"'<>?#]*$/.test(prefix)) return token;
+          return encoded(token, source, depth) === true ? maskValue(token, source) : token;
+        })
       // Slash splits tokens; paths and URLs are not secrets.
       .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+-]{11,}={0,2}/g, (token, offset, text) => {
         if (reference.test(token)) return token;

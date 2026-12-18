@@ -382,3 +382,18 @@ test("keeps digit-bearing camelCase identifiers",()=>{
   ];
   for (const value of bad) assert.equal(scanner().text(value),marker);
 });
+test("keeps ISO timestamps and URL paths",()=>{
+  const b64 = Buffer.from(Array.from({length:24},(_,i)=>(i*97+41)&255)).toString("base64");
+  const kept = [
+    "[REDACTED]:41:07Z",
+    "[REDACTED]:41:07.123+02:00",
+    "[REDACTED]:41:07-05:00",
+    "https://github.com/pdostal/opencode2-[REDACTED]",
+    "https://api.github.com/repos/os-[REDACTED]",
+    "github.com/pdostal/opencode2-[REDACTED]",
+  ];
+  for (const value of kept) assert.equal(scanner().text(value),value);
+  for (const value of [b64, "https://example.com/?q=" + b64, "https://example.com/#q=" + b64, '{"data":"' + b64 + '"}']) {
+    assert.ok(scanner().text(value).includes(marker));
+  }
+});
