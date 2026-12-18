@@ -66,7 +66,8 @@ function generated(token) {
     caseTransitions >= body.length * 0.35 && entropyOf(body) >= 3.2;
   if (parts.every(simple)) {
     const lettersOnly = parts.every(p => /^[A-Za-z]+$/.test(p));
-    return lettersOnly && randomCase;
+    const camelRuns = body.match(/[a-z]{2,}/g) ?? [];
+    return lettersOnly && randomCase && camelRuns.length < 2;
   }
   if (body === body.toLowerCase()) {
     const runs = body.match(/[a-z]+/g) ?? [];

@@ -349,3 +349,18 @@ test("decoded base64 secret counts once and reports location",()=>{
   assert.equal(result.matches[0].line,2);
   assert.equal(scan.count,1);
 });
+test("keeps camelCase code identifiers",()=>{
+  const kept = [
+    "set" + "Use" + "Wrap" + "Mode",
+    "get" + "Element" + "By" + "Id",
+    "get" + "Style" + "Sheet",
+    "query" + "Selector" + "All",
+    "dispatch" + "Event",
+    "add" + "Event" + "Listener",
+    "XML" + "Http" + "Request",
+    "editor.session." + "set" + "Use" + "Wrap" + "Mode" + "(true);",
+  ];
+  for (const value of kept) assert.equal(scanner().text(value),value);
+  const bad = ["aBcDe" + "FgHi" + "JkL", "Xk9m" + "P2qR" + "7sT"];
+  for (const value of bad) assert.equal(scanner().text(value),marker);
+});
