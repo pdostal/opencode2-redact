@@ -31,6 +31,32 @@ const cases = [
  ["token: "+"write", "token: "+"write"],
 ];
 for (const [source,expected] of cases) test(source.slice(0,35),()=>assert.equal(scanner().text(source),expected));
+test("generic classifier masks opaque tokens and keeps structured identifiers",()=>{
+ const kept=[
+  "Build20261212-01",
+  "Build20261212123456-01",
+  "123456789012345",
+  "sle-micro-6.0.6.6-slem_basic@ec2_t3a.small",
+  "sle-micro-6.0.0-1.20251218-slem_basic",
+  "publiccloud_tools_0118.qcow2",
+  "EC2-BYOS-Updates-VR",
+  "publiccloud-testrepos-on-demand",
+  "20261212123456Z",
+  "20261212T123456Z",
+  "some-word-like-this",
+  "550e8400-e29b-41d4-a716-446655440000",
+ ];
+ for(const value of kept) assert.equal(scanner().text(value),value);
+ const masked=[
+  "f4ve3c74g37v42c",
+  "Xk9mP2qR7sT",
+  "aB3dE-fG7hI-jK9lM-nO2pQ",
+  "2026121212345678",
+  "1234-5678-9012-3456",
+  "aBcDeFgHiJkL",
+ ];
+ for(const value of masked) assert.equal(scanner().text(value),marker);
+});
 test("base64 images survive",()=>{
  const b64=Buffer.from([0x89,0x50,0x4e,0x47, ...Array.from({length:300},(_,i)=>(i*37)%256)]).toString("base64");
  const url="data:image/png;base64,"+b64;

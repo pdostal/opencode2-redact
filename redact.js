@@ -6,8 +6,7 @@ const begin = /-----BEGIN ([A-Z0-9 ]*(?:KEY(?: BLOCK)?|CERTIFICATE(?: REQUEST)?|
 const armorLine = /^(?:[A-Za-z0-9+/]+=*|=[A-Za-z0-9+/]{4}|(?:Version|Comment|Proc-Type|DEK-Info):.*|)$/;
 const known = /\b(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[\w]{15,}|sk-(?:[\w-]{12,})|glpat-[\w-]{10,}|xox[baprs]-[\w-]+|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)/g;
 
-function generated(token) {
-  if (token.length < 24 || !/[\d+/=_-]/.test(token)) return false;
+function entropyOf(token) {
   const frequencies = new Map();
   for (const c of token) frequencies.set(c, (frequencies.get(c) ?? 0) + 1);
   let entropy = 0;
@@ -15,7 +14,32 @@ function generated(token) {
     const p = count / token.length;
     entropy -= p * Math.log2(p);
   }
-  return entropy >= (/^[\da-f]{32,}$/i.test(token) ? 3.4 : 4);
+  return entropy;
+}
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const simple = p => /^[A-Za-z]+$/.test(p) || /^\d+$/.test(p) || /^[A-Za-z]+\d+$/.test(p) || /^\d+[A-Za-z]+$/.test(p);
+
+function generated(token) {
+  if (uuid.test(token) || /\d{8}T\d{4,6}Z?/i.test(token)) return false;
+  if (/^\d[\d_-]*$/.test(token)) return token.replace(/\D/g, "").length >= 16;
+  if (/^[\da-f]{32,}$/i.test(token)) return entropyOf(token) >= 3.4;
+  if (!/[A-Za-z]/.test(token)) return false;
+  const parts = token.split(/[-_]+/).filter(Boolean);
+  const body = parts.join("");
+  let digitTransitions = 0, caseTransitions = 0;
+  for (let i = 1; i < body.length; i++) {
+    const a = body[i - 1], b = body[i];
+    if ((/[A-Za-z]/.test(a) && /\d/.test(b)) || (/\d/.test(a) && /[A-Za-z]/.test(b))) digitTransitions++;
+    if ((/[a-z]/.test(a) && /[A-Z]/.test(b)) || (/[A-Z]/.test(a) && /[a-z]/.test(b))) caseTransitions++;
+  }
+  const randomCase = /[a-z]/.test(body) && /[A-Z]/.test(body) &&
+    caseTransitions >= body.length * 0.35 && entropyOf(body) >= 3.2;
+  if (parts.every(simple)) {
+    const lettersOnly = parts.every(p => /^[A-Za-z]+$/.test(p));
+    return lettersOnly && randomCase;
+  }
+  return digitTransitions >= 2 || randomCase;
 }
 
 const base64 = /^[A-Za-z0-9+/=\r\n]+$/;
@@ -82,7 +106,7 @@ export function scanner() {
       .replace(/\b((?:ssh-|ecdsa-|sk-ssh-|sk-ecdsa-)[\w@.-]+[ \t]+)([A-Za-z0-9+/]{12,}={0,2})(?:[ \t]+[^\r\n]*)?/g, all => maskValue(all, source))
       .replace(known, token => maskValue(token, source))
       // Slash splits tokens; paths and URLs are not secrets.
-      .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+-]{24,}={0,2}/g, token => !reference.test(token) && generated(token) ? maskValue(token, source) : token);
+      .replace(/\$\{\w+\}|\$\w+|[A-Za-z0-9_+-]{11,}={0,2}/g, token => !reference.test(token) && generated(token) ? maskValue(token, source) : token);
     return { skipped: false, clean, kept };
   }
   function restore(value, kept) {
