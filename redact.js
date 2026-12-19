@@ -18,7 +18,8 @@ function entropyOf(token) {
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const simple = p => /^[A-Za-z]+$/.test(p) || /^\d+$/.test(p) || /^[A-Za-z]+\d+$/.test(p) || /^\d+[A-Za-z]+$/.test(p);
+const hashRef = /^(?:[0-9a-f]{7,12}|[0-9a-f]{40}|[0-9a-f]{64})$/;
+const simple = p => /^[A-Za-z]+$/.test(p) || /^\d+$/.test(p) || /^[A-Za-z]+\d+$/.test(p) || /^\d+[A-Za-z]+$/.test(p) || hashRef.test(p);
 
 function decodeBase64(token) {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(token)) return null;
@@ -46,7 +47,7 @@ function githubId(token) {
 
 function exempt(token) {
   return uuid.test(token) || /\d{8}T\d{4,6}Z?/i.test(token) || /^\d{4}-\d{2}-\d{2}T\d{2}$/i.test(token) ||
-    githubId(token) || /^(?:[0-9a-f]{7,12}|[0-9a-f]{40}|[0-9a-f]{64})$/.test(token);
+    githubId(token) || hashRef.test(token);
 }
 
 function generated(token) {

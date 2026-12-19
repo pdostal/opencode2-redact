@@ -382,6 +382,12 @@ test("keeps digit-bearing camelCase identifiers",()=>{
   ];
   for (const value of bad) assert.equal(scanner().text(value),marker);
 });
+test("keeps identifiers with git ref suffixes",()=>{
+  const kept = ["graphify-" + "4e8b91c3", "my-plugin-" + "deadbeef", "abc-" + "12345678", "x-" + "de2d7a2"];
+  for (const value of kept) assert.equal(scanner().text(value),value);
+  const bad = ["Xk9m-" + "P2qR" + "-7sT", "f4" + "ve3" + "c74" + "g37" + "v42" + "c"];
+  for (const value of bad) assert.equal(scanner().text(value),marker);
+});
 test("keeps ISO timestamps and URL paths",()=>{
   const b64 = Buffer.from(Array.from({length:24},(_,i)=>(i*97+41)&255)).toString("base64");
   const kept = [
